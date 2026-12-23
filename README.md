@@ -46,8 +46,8 @@ Windows Terminal); a window of about 200 x 48 characters fits the layout.
 - **Command line** (top): type a ticker, then `GP`, then Enter. `NVDA GP` opens
   two years of daily candles with the 50 and 200 day averages. Screen tickers
   work too (`SPX GP`, `BTCUSD GP`, `GC1 GP`); anything else is passed to Yahoo
-  as typed. In the chart: `1` 3 months, `2` 6 months, `3` 1 year, `4` 2 years,
-  `Esc` to close.
+  as typed. In the chart: `1` 3 months, `2` 6 months, `3` 1 year, `4` 2 years.
+  To go back to the main screen press `Esc` or click `BACK` at the top left.
 - **Clickable tabs**: World Map / Equity Move / Currency Move / Commodity Move;
   1D / 5D / 1M / 6M / YTD / 1Y on the BTC chart; All News / Equities / Macro /
   Commodities / Crypto, and `More ▸` for the next page of news.

@@ -517,12 +517,23 @@ def sma(values: list[float], n: int) -> list[float | None]:
     return out
 
 
+class BackButton(Static):
+    """Click to leave the chart (same as Esc)."""
+
+    def on_click(self, event: events.Click) -> None:
+        event.stop()
+        self.screen.dismiss()
+
+
 class GPScreen(ModalScreen):
-    BINDINGS = [("escape", "close", "Close"), ("1", "span(91)", "3M"), ("2", "span(182)", "6M"),
+    BINDINGS = [("escape", "close", "Back"), ("q", "close", "Back"), ("backspace", "close", "Back"),
+                ("1", "span(91)", "3M"), ("2", "span(182)", "6M"),
                 ("3", "span(365)", "1Y"), ("4", "span(730)", "2Y")]
     DEFAULT_CSS = """
     GPScreen { background: #000000; }
-    GPScreen #gp-title { height: 1; background: #6e1a1e; color: #f2f2f2; }
+    GPScreen #gp-bar { height: 1; layout: horizontal; background: #6e1a1e; }
+    GPScreen #gp-back { width: 14; height: 1; background: #d9a441; color: #1a1206; text-style: bold; }
+    GPScreen #gp-title { width: 1fr; height: 1; background: #6e1a1e; color: #f2f2f2; }
     GPScreen #gp-info { height: 1; background: #0c0c0c; }
     GPScreen #gp-plot { height: 1fr; }
     GPScreen #gp-help { height: 1; background: #151515; color: #8a8a8a; }
@@ -536,13 +547,16 @@ class GPScreen(ModalScreen):
         self.span = 730                       # calendar days on screen: two years
 
     def compose(self) -> ComposeResult:
-        yield Static(f" {self.shown}  GP    Daily candles · 2 years · 50 and 200 day averages", id="gp-title")
+        with Horizontal(id="gp-bar"):
+            yield BackButton(" ◀ BACK  Esc ", id="gp-back")
+            yield Static(f"  {self.shown}  GP    Daily candles · 2 years · 50 and 200 day averages", id="gp-title")
         yield Static(Text(f" loading {self.symbol} daily history through OpenBB ...", style=C.AMBER), id="gp-info")
         _register_plot_theme()
         plot = PlotextPlot(id="gp-plot")
         plot.theme = "desk"                   # type: ignore[assignment]
         yield plot
-        yield Static(" ESC close    1 = 3 months   2 = 6 months   3 = 1 year   4 = 2 years", id="gp-help")
+        yield Static(" Back to the main screen: press Esc or click BACK (top left)      "
+                     "Range: 1 = 3 months   2 = 6 months   3 = 1 year   4 = 2 years", id="gp-help")
 
     def on_mount(self) -> None:
         threading.Thread(target=self._load, daemon=True).start()

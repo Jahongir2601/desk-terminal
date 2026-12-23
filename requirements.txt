@@ -1,0 +1,19 @@
+# The packages the setup prompt lists
+openbb>=5,<6
+textual>=8,<9
+textual-dev>=1.8
+textual-plotext>=1,<2
+yfinance>=1.9,<2
+ccxt>=4.5
+feedparser>=6
+shapely>=2
+
+# OpenBB 5 ships its Yahoo Finance provider as a separate extension
+openbb-yfinance>=2,<3
+
+# Kronos forecast (the model code itself is cloned into vendor/Kronos by setup)
+torch>=2
+einops
+huggingface_hub
+safetensors
+tqdm

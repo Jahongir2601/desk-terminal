@@ -1,0 +1,11 @@
+.env
+.venv/
+cache/
+vendor/
+__pycache__/
+*.pyc
+.ruff_cache/
+
+# kept out of the repository: other projects' screenshots and the reference photo
+fincept-screens/
+compare/round*.png

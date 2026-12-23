@@ -18,6 +18,12 @@ import warnings
 warnings.filterwarnings("ignore")
 
 # Keep the protocol channel clean: everything else that prints goes to stderr.
+# Encodings are set explicitly because Windows pipes and logs are not UTF-8 by default.
+for _stream, _kw in ((sys.stdout, {"encoding": "utf-8"}), (sys.stderr, {"errors": "replace"})):
+    try:
+        _stream.reconfigure(**_kw)
+    except (AttributeError, ValueError):
+        pass
 _OUT = sys.stdout
 sys.stdout = sys.stderr
 

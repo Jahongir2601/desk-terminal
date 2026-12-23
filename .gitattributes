@@ -1,0 +1,3 @@
+# keep Windows line endings in batch files and Unix ones in shell scripts, on every system
+*.bat -text
+*.sh text eol=lf

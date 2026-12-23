@@ -35,6 +35,10 @@ def add(panel, source, symbol, last, time_, status="ok"):
 
 
 def main() -> int:
+    try:
+        sys.stdout.reconfigure(errors="replace")     # Windows consoles are not UTF-8 by default
+    except (AttributeError, ValueError):
+        pass
     t0 = time.time()
     print("Loading OpenBB in its helper process (slow the very first time)...", flush=True)
     feeds.OBB.start()

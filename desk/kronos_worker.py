@@ -38,15 +38,30 @@ _STATUS_FILE = C.KRONOS_FILE.with_suffix(".status.json")
 _last_status: dict = {}
 
 
+def _replace(tmp, target) -> bool:
+    """Move a finished file into place.  On Windows this fails while the screen
+    happens to be reading the target, so try a few times instead of giving up."""
+    for _ in range(20):
+        try:
+            os.replace(tmp, target)
+            return True
+        except OSError:
+            time.sleep(0.1)
+    return False
+
+
 def write_status(**kw) -> None:
     """State for the screen to show; `at` doubles as a heartbeat."""
     global _last_status
     if kw:
         _last_status = kw
-    C.CACHE_DIR.mkdir(exist_ok=True)
-    tmp = C.KRONOS_FILE.with_suffix(f".status.{os.getpid()}.tmp")
-    tmp.write_text(json.dumps({"at": time.time(), "pid": os.getpid(), **_last_status}), encoding="utf-8")
-    os.replace(tmp, _STATUS_FILE)
+    try:
+        C.CACHE_DIR.mkdir(exist_ok=True)
+        tmp = C.KRONOS_FILE.with_suffix(f".status.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps({"at": time.time(), "pid": os.getpid(), **_last_status}), encoding="utf-8")
+        _replace(tmp, _STATUS_FILE)
+    except OSError:
+        pass                                   # a missed heartbeat is harmless
 
 
 def another_worker_alive() -> bool:
@@ -172,6 +187,11 @@ def forecast(predictor, candles: list[list[float]], fast: bool = False) -> dict:
 
 def main() -> int:
     once = "--once" in sys.argv
+    for stream in (sys.stdout, sys.stderr):    # Windows consoles and logs are not UTF-8 by default
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     from desk import feeds
 
     if not once:
@@ -204,7 +224,8 @@ def main() -> int:
                 result["device"] = device
                 tmp = C.KRONOS_FILE.with_suffix(".tmp")
                 tmp.write_text(json.dumps(result), encoding="utf-8")
-                os.replace(tmp, C.KRONOS_FILE)
+                if not _replace(tmp, C.KRONOS_FILE):
+                    raise OSError("could not write the forecast file")
                 last_done = closed[-1][0]
                 write_status(state="ok", note=f"{len(result['paths'])} paths in {result['seconds']}s", device=device)
                 log(f"{len(result['paths'])} paths x {result['horizon']} in {result['seconds']}s, "

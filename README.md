@@ -15,10 +15,11 @@ macOS / Linux:
 ./setup.sh
 ```
 
-Windows (PowerShell; this script was written from the Linux one and has not been run on Windows):
+Windows (Command Prompt or PowerShell, inside the project folder; the two `.bat`
+files were written from the tested Linux scripts and have not been run on Windows yet):
 
-```powershell
-.\setup.ps1
+```bat
+setup.bat
 ```
 
 Setup creates `.venv`, installs the packages in `requirements.txt`, clones the
@@ -33,8 +34,11 @@ large download.
 ./run.sh
 ```
 
+On Windows: `run.bat`.
+
 Then open http://localhost:8000. To run it directly in a terminal instead:
-`.venv/bin/python app.py` (a window of about 200 x 48 characters fits the layout).
+`.venv/bin/python app.py` (on Windows `.venv\Scripts\python.exe app.py`, in
+Windows Terminal); a window of about 200 x 48 characters fits the layout.
 
 ## Using it
 

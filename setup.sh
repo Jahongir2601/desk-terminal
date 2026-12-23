@@ -7,8 +7,10 @@ PY="${PYTHON:-python3.12}"
 command -v "$PY" >/dev/null || { echo "Python 3.12 not found. Install it, or run: PYTHON=python3 ./setup.sh"; exit 1; }
 
 "$PY" -m venv .venv
-.venv/bin/python -m pip install --upgrade pip
-.venv/bin/python -m pip install -r requirements.txt
+# Long timeouts and retries for slow connections.  A failed pip upgrade is not a problem.
+.venv/bin/python -m pip install --upgrade pip --timeout 120 --retries 10 || true
+# constraints.txt pins the exact versions that were tested together, so pip has nothing to search for.
+.venv/bin/python -m pip install --timeout 120 --retries 10 -r requirements.txt -c constraints.txt
 
 # Kronos model code (MIT licence).  The weights download on first run (about 115 MB).
 if [ ! -d vendor/Kronos ]; then

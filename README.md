@@ -22,7 +22,8 @@ files were written from the tested Linux scripts and have not been run on Window
 setup.bat
 ```
 
-Setup creates `.venv`, installs the packages in `requirements.txt`, clones the
+Setup creates `.venv`, installs the packages in `requirements.txt` at the exact
+versions pinned in `constraints.txt` (the set that was tested together), clones the
 Kronos model code into `vendor/Kronos`, and runs `feedcheck.py`, which calls
 every feed once and prints a table (panel, source, symbol, last value, time).
 The first run is slow: OpenBB builds itself (about a minute) and PyTorch is a

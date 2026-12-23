@@ -864,9 +864,9 @@ class DeskApp(App):
         self._post(self.apply_crypto, tick)
 
     def _fetch_candles(self) -> None:
-        tf = VIEWS[self.btc_view][0]
+        tf, count = VIEWS[self.btc_view]
         try:
-            rows = feeds.crypto_ohlcv(C.BTC_PAIR, tf, 720)
+            rows = feeds.crypto_ohlcv(C.BTC_PAIR, tf, 400 if count == 0 or count > 280 else 300)
         except FeedError as exc:
             self._post(self.set_status, ["t-btc"], f"● candles failed: {exc}", C.RED)
             return
@@ -941,6 +941,7 @@ class DeskApp(App):
 
     def apply_crypto(self, tick: dict[str, Quote]) -> None:
         self.crypto = tick
+        self.set_status(["t-btc"], self.crypto_note())
         self.query_one(Clock).set_ts(time.time())
         self.render_macro(tick=False, crypto_tick=True)
         self.render_btc()
@@ -986,8 +987,14 @@ class DeskApp(App):
 
     def apply_candles(self, tf: str, rows: list[list[float]]) -> None:
         self.candles[tf] = rows
-        self.set_status(["t-btc"], "")
+        self.set_status(["t-btc"], self.crypto_note())
         self.render_btc()
+
+    def crypto_note(self) -> str:
+        """Which exchange the crypto numbers come from, e.g. `bitstamp BTC/USD`."""
+        ex_id, _skipped = feeds.crypto_exchange()
+        q = self.crypto.get(C.BTC_PAIR)
+        return f"{ex_id} {q.symbol}" if ex_id and q else (ex_id or "")
 
     def render_btc(self) -> None:
         tf = VIEWS[self.btc_view][0]

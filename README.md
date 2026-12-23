@@ -67,7 +67,7 @@ printed or logged.
 |---|---|---|
 | World indices, your stocks, gold, oil, silver, dollar, EUR, JPY, world map | Yahoo Finance batch quote through yfinance; if Yahoo refuses the session token, its chart feed; last resort OpenBB's quote | 30 s |
 | US 10Y | FRED `DGS10` via OpenBB with your key, else Yahoo `^TNX` | 30 s (FRED: twice an hour, it is a daily series) |
-| BTC, ETH, SOL, XRP | ccxt, public endpoints of Kraken, no key | 5 s |
+| BTC, ETH, SOL, XRP | ccxt, public endpoints of the first exchange that answers from your network (Kraken, Bitstamp, Binance, OKX, Bybit, in that order), no key | 5 s |
 | BTC chart | ccxt candles (5m for 1D, 30m, 4h, 1d for the longer ranges) | 30 s |
 | Kronos forecast | Kronos-small on the last 400 closed five-minute candles, 44 candles ahead, 100 separate paths | each new five-minute candle |
 | `GP` candles | OpenBB `obb.yfinance.*.price.historical` (fallback: yfinance) | on demand |
@@ -77,6 +77,20 @@ Times are GMT. A date instead of a clock time (`22 Dec`) means the last trade
 was not today. Free quotes can be delayed by the exchange (typically 15
 minutes) and Yahoo occasionally serves a stale session for an index; the Time
 column shows which session a number belongs to.
+
+### Crypto exchange
+
+Some exchanges are blocked in some countries or by some networks, so the
+screen tries Kraken, Bitstamp, Binance, OKX and Bybit in that order and uses
+the first whose public API answers. The BTC panel title shows the one in use,
+for example `okx BTC/USDT`, and `feedcheck.py` prints why earlier ones were
+skipped. To choose yourself, put its ccxt name in `.env`:
+`DESK_CRYPTO_EXCHANGE=okx` (a comma-separated list also works).
+
+Kraken and Bitstamp quote in USD. Binance, OKX and Bybit have no USD markets,
+so their USDT markets are used. The change columns are what each exchange
+reports: since midnight UTC on Kraken and Bitstamp, over the last 24 hours on
+the others.
 
 Nikkei Asia's feed carries no timestamps, so its stories show the time this
 screen first saw them, marked `~`.
@@ -101,8 +115,8 @@ paths, not a prediction to trade on.
 ## Changing things
 
 Everything you are likely to change is in `desk/config.py`: your stocks, the
-index list, the country-to-index map, refresh intervals, news feeds, the crypto
-exchange (`DESK_CRYPTO_EXCHANGE` in `.env` also works), and colours.
+index list, the country-to-index map, refresh intervals, news feeds, the order
+of crypto exchanges, and colours.
 
 ## Files
 

@@ -7,7 +7,8 @@ Sources
   history  OpenBB  obb.yfinance.*.price.historical   (fallback: yfinance)
   US 10Y   OpenBB  obb.fred.economy.fred_series("DGS10") with your FRED key
            (fallback: FRED's REST API, then Yahoo ^TNX)
-  crypto   ccxt public endpoints of config.CRYPTO_EXCHANGE, no key
+  crypto   ccxt public endpoints of the first reachable exchange in
+           config.CRYPTO_EXCHANGES, no key
   news     public RSS feeds, parsed with feedparser
 """
 
@@ -400,57 +401,148 @@ def fred_error() -> str | None:
 # ---------------------------------------------------------------------------
 # Crypto (ccxt, public endpoints only)
 # ---------------------------------------------------------------------------
-_ex = None
-_ex_lock = threading.Lock()
+_ex = None                       # the ccxt exchange in use
+_ex_id: str | None = None
+_ex_skipped: list[str] = []      # why earlier choices were passed over
+_ex_retry_at = 0.0
+_ex_last_error = ""
+_ex_failures = 0
+_ex_lock = threading.RLock()
+# Only spot markets are needed; this keeps each exchange to a single host.
+_EX_OPTIONS = {"binance": {"options": {"defaultType": "spot", "fetchMarkets": ["spot"]}}}
+
+
+def _short(exc: Exception) -> str:
+    """NetworkError, or ExchangeNotAvailable 451: enough to see why an exchange was skipped."""
+    code = re.search(r"\b([45]\d\d)\b", str(exc))
+    return type(exc).__name__ + (f" {code.group(1)}" if code else "")
+
+
+def _resolve(ex, pair: str) -> str | None:
+    """BTC/USD as this exchange lists it: the USD market, else USDT, else USDC."""
+    base = pair.split("/")[0]
+    for quote in dict.fromkeys((pair.split("/")[1], "USD", "USDT", "USDC")):
+        market = ex.markets.get(f"{base}/{quote}")
+        if market and market.get("spot", True) and market.get("active") is not False:
+            return f"{base}/{quote}"
+    return None
 
 
 def _exchange():
-    global _ex
-    if _ex is None:
+    """The first exchange in config.CRYPTO_EXCHANGES that answers from this network."""
+    global _ex, _ex_id, _ex_skipped, _ex_retry_at, _ex_last_error, _ex_failures
+    with _ex_lock:
+        if _ex is not None:
+            return _ex
+        if time.time() < _ex_retry_at:
+            raise FeedError(_ex_last_error)
         import ccxt
 
-        if not hasattr(ccxt, C.CRYPTO_EXCHANGE):
-            raise FeedError(f"ccxt has no exchange called {C.CRYPTO_EXCHANGE!r}")
-        # No apiKey / secret is ever set: read-only market data.
-        _ex = getattr(ccxt, C.CRYPTO_EXCHANGE)({
-            "enableRateLimit": True, "timeout": 10000, "requests_trust_env": True})
-    return _ex
+        skipped: list[str] = []
+        for ex_id in C.CRYPTO_EXCHANGES:
+            if not hasattr(ccxt, ex_id):
+                skipped.append(f"{ex_id}: not a ccxt exchange")
+                continue
+            try:
+                # No apiKey / secret is ever set: read-only market data.
+                ex = getattr(ccxt, ex_id)({"enableRateLimit": True, "timeout": 10000,
+                                           "requests_trust_env": True, **_EX_OPTIONS.get(ex_id, {})})
+                ex.load_markets()
+                if _resolve(ex, C.BTC_PAIR) is None:
+                    skipped.append(f"{ex_id}: no BTC market")
+                    continue
+            except Exception as exc:
+                skipped.append(f"{ex_id}: {_short(exc)}")
+                continue
+            _ex, _ex_id, _ex_skipped, _ex_failures = ex, ex_id, skipped, 0
+            return ex
+        _ex_skipped = skipped
+        _ex_last_error = "no crypto exchange reachable (" + "; ".join(skipped) + ")"
+        _ex_retry_at = time.time() + 60          # do not hammer them; try the list again in a minute
+        raise FeedError(_ex_last_error)
 
 
-def crypto_tickers(pairs: list[str]) -> dict[str, Quote]:
-    src = f"ccxt {C.CRYPTO_EXCHANGE}"
+def crypto_exchange() -> tuple[str | None, list[str]]:
+    """(exchange in use, reasons earlier choices were skipped)."""
+    return _ex_id, list(_ex_skipped)
+
+
+def _crypto_call(what: str, fn):
+    """Run one request on the chosen exchange; after three failures in a row, choose again."""
+    global _ex, _ex_id, _ex_failures
     with _ex_lock:
+        ex = _exchange()
         try:
-            raw = _exchange().fetch_tickers(pairs)
+            out = fn(ex)
+            _ex_failures = 0
+            return out
         except FeedError:
             raise
         except Exception as exc:
-            raise FeedError(_scrub(f"{src}: {type(exc).__name__}: {exc}")) from None
+            src = f"ccxt {_ex_id}"
+            _ex_failures += 1
+            if _ex_failures >= 3:
+                _ex, _ex_id = None, None
+            raise FeedError(_scrub(f"{src} {what}: {type(exc).__name__}: {exc}")) from None
+
+
+def crypto_tickers(pairs: list[str]) -> dict[str, Quote]:
+    """Keyed by the pair as configured (BTC/USD); Quote.symbol is the market actually read."""
+    def fetch(ex):
+        actual = {p: _resolve(ex, p) for p in pairs}
+        symbols = [m for m in actual.values() if m]
+        if ex.has.get("fetchTickers"):
+            raw = ex.fetch_tickers(symbols)
+        else:
+            raw = {m: ex.fetch_ticker(m) for m in symbols}
+        return actual, raw, f"ccxt {_ex_id}"
+
+    actual, raw, src = _crypto_call("tickers", fetch)
     now = time.time()
     out = {}
-    for pair, t in raw.items():
+    for pair, market in actual.items():
+        t = raw.get(market) if market else None
+        if not t:
+            continue
         last = t.get("last") or t.get("close")
         if last is None:
             continue
         ts = t.get("timestamp")
-        out[pair] = Quote(pair, float(last), t.get("change"), t.get("percentage"),
+        out[pair] = Quote(market, float(last), t.get("change"), t.get("percentage"),
                           ts / 1000 if ts else now, src, ts_is_fetch_time=not ts)
     if not out:
         raise FeedError(f"{src}: no tickers returned")
     return out
 
 
-def crypto_ohlcv(pair: str, timeframe: str, limit: int = 720) -> list[list[float]]:
+def crypto_ohlcv(pair: str, timeframe: str, limit: int = 400) -> list[list[float]]:
     """[[ms, open, high, low, close, volume], ...] oldest first; the last row is still forming."""
-    with _ex_lock:
-        try:
-            rows = _exchange().fetch_ohlcv(pair, timeframe, limit=limit)
-        except FeedError:
-            raise
-        except Exception as exc:
-            raise FeedError(_scrub(f"ccxt {C.CRYPTO_EXCHANGE}: {type(exc).__name__}: {exc}")) from None
+    def fetch(ex):
+        market = _resolve(ex, pair)
+        if market is None:
+            raise FeedError(f"ccxt {_ex_id}: no market for {pair}")
+        rows = ex.fetch_ohlcv(market, timeframe, limit=limit)
+        if len(rows) >= limit - 2:
+            return rows[-limit:]
+        # The exchange caps one request (OKX: 300 candles).  Read forward from the start in pages.
+        step = ex.parse_timeframe(timeframe) * 1000
+        merged = {r[0]: r for r in rows}
+        since = ex.milliseconds() - limit * step
+        for _ in range(12):
+            chunk = ex.fetch_ohlcv(market, timeframe, since=since, limit=min(limit, 300))
+            if not chunk:
+                break
+            for r in chunk:
+                merged[r[0]] = r
+            nxt = chunk[-1][0] + step
+            if nxt <= since or nxt >= ex.milliseconds():
+                break
+            since = nxt
+        return sorted(merged.values())[-limit:]
+
+    rows = _crypto_call(f"{timeframe} candles", fetch)
     if not rows:
-        raise FeedError(f"ccxt {C.CRYPTO_EXCHANGE}: no {timeframe} candles for {pair}")
+        raise FeedError(f"no {timeframe} candles for {pair}")
     return rows
 
 

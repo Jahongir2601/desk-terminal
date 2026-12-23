@@ -104,6 +104,12 @@ def load_model():
     return predictor, str(predictor.device)
 
 
+def _exchange_name() -> str:
+    from desk import feeds
+
+    return feeds.crypto_exchange()[0] or "?"
+
+
 def _inputs(predictor, rows):
     """The arrays Kronos's predict() builds from a candle table (same normalisation)."""
     import numpy as np
@@ -171,7 +177,7 @@ def forecast(predictor, candles: list[list[float]], fast: bool = False) -> dict:
         "sampler": "cached loop (checked against Kronos)" if fast else "Kronos predict_batch",
         "model": C.KRONOS_MODEL,
         "pair": C.BTC_PAIR,
-        "exchange": C.CRYPTO_EXCHANGE,
+        "exchange": _exchange_name(),
         "lookback": len(rows),
         "horizon": C.KRONOS_HORIZON,
         "step_ms": step_ms,
@@ -211,7 +217,7 @@ def main() -> int:
     fast = None                                 # decided on the first set of candles
     while True:
         try:
-            candles = feeds.crypto_ohlcv(C.BTC_PAIR, C.KRONOS_TIMEFRAME, 720)
+            candles = feeds.crypto_ohlcv(C.BTC_PAIR, C.KRONOS_TIMEFRAME, C.KRONOS_LOOKBACK + 20)
             closed = candles[:-1]               # the last row is still forming
             if fast is None and "--slow" in sys.argv:
                 fast = False

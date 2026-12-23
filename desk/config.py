@@ -53,7 +53,7 @@ STOCKS = [
 ]
 
 # (ticker shown, name shown, kind, symbol, country/flag code)
-#   kind "crypto" -> ccxt pair on CRYPTO_EXCHANGE, refreshed every CRYPTO_SECS
+#   kind "crypto" -> ccxt pair on the first reachable of CRYPTO_EXCHANGES, every CRYPTO_SECS
 #   kind "yahoo"  -> Yahoo symbol, refreshed every QUOTES_SECS
 #   kind "us10y"  -> FRED series DGS10 when FRED_API_KEY is set, else Yahoo ^TNX
 MACRO = [
@@ -73,9 +73,14 @@ MACRO = [
 FRED_SERIES_10Y = "DGS10"
 YAHOO_10Y = "^TNX"
 
-# Crypto: any ccxt exchange id with public USD pairs works (kraken, coinbase,
-# bitstamp, ...).  No API key is used or needed; the app only reads prices.
-CRYPTO_EXCHANGE = os.environ.get("DESK_CRYPTO_EXCHANGE", "kraken")
+# Crypto: public market data through ccxt, no API key used or needed.
+# The exchanges are tried in this order and the first one whose public API
+# answers from your network is used (some are blocked in some countries).
+# To choose yourself, put e.g.  DESK_CRYPTO_EXCHANGE=okx  (or a comma-separated
+# list) in .env.  Pairs are written BASE/USD; on an exchange without USD
+# markets the USDT (then USDC) market is used and shown as such.
+CRYPTO_EXCHANGES = [e.strip().lower() for e in os.environ.get(
+    "DESK_CRYPTO_EXCHANGE", "kraken,bitstamp,binance,okx,bybit").split(",") if e.strip()]
 BTC_PAIR = "BTC/USD"
 
 # --------------------------------------------------------------------------
